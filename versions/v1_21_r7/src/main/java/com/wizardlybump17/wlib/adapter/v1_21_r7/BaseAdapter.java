@@ -9,6 +9,6 @@ public interface BaseAdapter extends Adapter {
 
     @Override
     default @NotNull Set<String> getMinecraftVersions() {
-        return Set.of("1.21.6", "1.21.7");
+        return Set.of("1.21.11");
     }
 }
