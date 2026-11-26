@@ -6,11 +6,11 @@ repositories {
 
 dependencies {
     compileOnly(
-            'org.projectlombok:lombok:1.18.32',
+            'org.projectlombok:lombok:1.18.48',
             'org.jetbrains:annotations:23.0.0',
             'net.md-5:bungeecord-api:1.21-R0.3',
     )
-    annotationProcessor('org.projectlombok:lombok:1.18.32')
+    annotationProcessor('org.projectlombok:lombok:1.18.48')
     implementation(
             project(':commands'),
             project(':config'),

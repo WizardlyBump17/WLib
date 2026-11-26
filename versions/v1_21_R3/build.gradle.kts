@@ -5,7 +5,7 @@ plugins {
 apply(plugin = "io.papermc.paperweight.userdev")
 
 val paper = "1.21.4-R0.1-SNAPSHOT"
-val lombok = "1.18.32"
+val lombok = "1.18.48"
 val jetbrainsAnnotations = "24.1.0"
 
 dependencies {
