@@ -56,7 +56,7 @@ versions/
 
 ```
 objects ──> utils (compileOnly)
-utils-extras ──> (none)
+utils-extras ──> utils
 config ──> utils, objects
 database ──> objects (compileOnly)
 commands ──> objects, utils
