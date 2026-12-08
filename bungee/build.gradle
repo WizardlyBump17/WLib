@@ -13,6 +13,7 @@ dependencies {
     annotationProcessor('org.projectlombok:lombok:1.18.48')
     implementation(
             project(':commands'),
+            project(':commands-extras'),
             project(':config'),
             project(':database'),
             project(':objects'),

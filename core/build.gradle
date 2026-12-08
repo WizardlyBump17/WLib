@@ -21,7 +21,8 @@ dependencies {
             project(':bukkit-utils')
     )
 
-    implementation(project(':commands')) {
+    implementation(project(':commands'))
+    implementation(project(':commands-extras')) {
         exclude group: "com.google.code.gson", module: "gson"
     }
 

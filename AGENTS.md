@@ -22,16 +22,17 @@ Key facts agents must know up front:
 ## 2. Repository map
 
 ```
-core/          Bukkit plugin: main class, Bukkit glue for commands, inventory GUIs, ItemBuilder, listeners
-commands/      Platform-agnostic Brigadier-like command framework (the biggest module, ~84 files)
-database/      Database abstraction (MySQL/SQLite) + DAO/Controller player-caching pattern
-config/        Annotation-driven config binding (@ConfigInfo/@Path → static fields), platform-neutral
-objects/       Tiny data structures: Pair, Triple, Cache, Registry
-utils/         Pure static helpers (strings, collections, reflection, dates, random...)
-bukkit-utils/  Bukkit-specific helpers: MiniMessage, particles, PDC, config-serializable wrappers
-bungee/        Standalone BungeeCord plugin + Bungee impls of config/database/command sender
+core/             Bukkit plugin: main class, Bukkit glue for commands, inventory GUIs, ItemBuilder, listeners
+commands/         Platform-agnostic Brigadier-like command framework (the biggest module, ~84 files)
+commands-extras/  Extra systems for the commands module, such as gson support
+database/         Database abstraction (MySQL/SQLite) + DAO/Controller player-caching pattern
+config/           Annotation-driven config binding (@ConfigInfo/@Path → static fields), platform-neutral
+objects/          Tiny data structures: Pair, Triple, Cache, Registry
+utils/            Pure static helpers (strings, collections, reflection, dates, random...)
+bukkit-utils/     Bukkit-specific helpers: MiniMessage, particles, PDC, config-serializable wrappers
+bungee/           Standalone BungeeCord plugin + Bungee impls of config/database/command sender
 versions/
-  adapter/     SPI interfaces for NMS differences (ItemAdapter, AttributeAdapter, ...)
+  adapter/        SPI interfaces for NMS differences (ItemAdapter, AttributeAdapter, ...)
   v1_20_R4/ v1_21_R1/ v1_21_R3/ v1_21_R5/ v1_21_r7/   Per-Minecraft-version implementations
 .github/workflows/build-and-publish.yml   the only CI workflow
 ```
@@ -46,7 +47,7 @@ versions/
 ```
 
 - Outputs: `core/build/libs/WLib-<version>.jar` (Bukkit) and `bungee/build/libs/WLib-BungeeCord-<version>.jar` (BungeeCord). `assemble` depends on every `shadowJar` and `reobfJar` (paperweight) — root `build.gradle:29-34`.
-- The **core jar shades** all sibling modules (utils, commands, config, database, objects, bukkit-utils, versions/*) but **not** gson/Adventure/sqlite — those come from `libraries:` in `plugin.yml` (Bukkit auto-downloads them) or the consumer. The **bungee jar shades** commands/config/database/objects/utils **and bundles** gson + `sqlite-jdbc` + native libs.
+- The **core jar shades** all sibling modules (utils, commands, commands-extras, config, database, objects, bukkit-utils, versions/*) but **not** gson/Adventure/sqlite — those come from `libraries:` in `plugin.yml` (Bukkit auto-downloads them) or the consumer. The **bungee jar shades** commands/commands-extras/config/database/objects/utils **and bundles** gson + `sqlite-jdbc` + native libs.
 - No MySQL/MariaDB driver, no HikariCP, no LuckPerms/PlaceholderAPI dependency anywhere — MySQL support is code-only (`jdbc:mysql://…` string), the driver must be provided by the runtime.
 - CI: JDK 21 temurin, `./gradlew build`, uploads `**/build/libs/*.jar`; `publish` job runs for pushes/releases/dispatch (never PRs).
 
@@ -56,12 +57,13 @@ versions/
 objects ──> utils (compileOnly)
 config ──> utils, objects
 database ──> objects (compileOnly)
-commands ──> objects, utils          (+ gson for JsonElementCommandNode)
+commands ──> objects, utils
+commands-extras ──> commands          (+ gson for JsonElementCommandNode)
 bukkit-utils ──> utils
 versions:adapter ──> utils
 versions:v* ──> versions:adapter, utils, bukkit-utils
-core ──> utils, objects, config, database, commands, bukkit-utils, versions:adapter, versions:*  (all implementation)
-bungee ──> commands, config, database, objects, utils   (no Bukkit at all — Bukkit-free jar)
+core ──> utils, objects, config, database, commands, commands-extras, bukkit-utils, versions:adapter, versions:*  (all implementation; gson excluded from commands-extras)
+bungee ──> commands, commands-extras, config, database, objects, utils   (no Bukkit at all — Bukkit-free jar)
 ```
 
 `commands`, `config`, `database` are deliberately **platform-neutral**; Bukkit glue lives in `core`, BungeeCord glue in `bungee`.
@@ -97,7 +99,7 @@ Location: `commands/src/main/java/com/wizardlybump17/wlib/command/` (platform-ag
 - **`Command`** — a wrapper around a root `LiteralCommandNode`.
 - **`CommandNode<T>`** (`node/CommandNode.java:17`) — one token of a command. Immutable; "modification" methods (`withChildren`, `withExecutor`, `withPermission`) return copies. Each node holds: name, children, `AllowedInputs<T>` (validation), `Suggester<T>` (tab completion), optional `CommandNodeExecutor`, optional permission string, and `parse(String)` (abstract).
   - **Literal nodes** (`LiteralCommandNode`): fixed keywords (`welcome`, `give`, …). Self-configure case-insensitive matching (`AllowedStringInputs.valueIgnoreCase(name)` + `LiteralSuggester.of(name)`).
-  - **Argument nodes**: typed placeholders written `<name>` in the annotation. Implementations: `StringCommandNode`, `BooleanCommandNode`, `CharacterCommandNode`, `Byte/Short/Integer/Long/Float/Double/NumberCommandNode`, `UUIDCommandNode`, `EnumCommandNode<E>`, `JsonElementCommandNode`, `InstantCommandNode`, plus core's `PlayerCommandNode` / `OfflinePlayerCommandNode`.
+  - **Argument nodes**: typed placeholders written `<name>` in the annotation. Implementations: `StringCommandNode`, `BooleanCommandNode`, `CharacterCommandNode`, `Byte/Short/Integer/Long/Float/Double/NumberCommandNode`, `UUIDCommandNode`, `EnumCommandNode<E>`, `JsonElementCommandNode (commands-extras)`, `InstantCommandNode`, plus core's `PlayerCommandNode` / `OfflinePlayerCommandNode`.
 - **`@Command`** (`annotation/Command.java:12-17`) — method annotation with exactly two members:
   - `String value()` — the full command pattern, space-separated, e.g. `"welcome <name> world"`.
   - `String permission() default ""` — applied to **every** node of the generated tree.
@@ -248,9 +250,12 @@ wlib.getCommandManager().registerCommands("myplugin", commands, this);
 ## 7. Modules in detail
 
 ### 7.1 `commands`
-The command framework — fully covered in §6. Build: `build.gradle.kts` (the only Kotlin-DSL module); deps: `objects`, `utils`, gson 2.13.2 (only for `JsonElementCommandNode`), jetbrains annotations. No Bukkit/Bungee imports. Tests here are the specification — if you change behavior, update these tests.
+The command framework — fully covered in §6. Build: `build.gradle.kts`; deps: `objects`, `utils`, jetbrains annotations. No Bukkit/Bungee imports. Tests here are the specification — if you change behavior, update these tests.
 
-### 7.2 `core` (Bukkit plugin)
+### 7.2 `commands-extras`
+Extra systems to the command framework, such as gson 2.13.2
+
+### 7.3 `core` (Bukkit plugin)
 - **Lifecycle** — see §5. Resources: `plugin.yml` (`load: STARTUP`, `api-version: 1.13`, `libraries:` supplies Adventure 4.18/MiniMessage/adventure-platform/gson at runtime), `configs/save-controllers.yml` (an **empty** file; real defaults come from annotations).
 - **`command/`** — Bukkit glue for the command framework (§6.8) + Player/OfflinePlayer node/factory/suggester/input classes.
 - **`inventory/`** — GUI framework:
@@ -267,7 +272,7 @@ The command framework — fully covered in §6. Build: `build.gradle.kts` (the o
 - **`util/`** — `ItemUtil` (Base64 `ItemStack`/inventory serialization), `BukkitStreamsUtil`, `InventoryUtil` (`canFit`, `canRemoveAll`, …), `NumberFormatter` (extends the utils one, adds serializability), `ThreadUtil.runSync/runAsync`, `particle/ItemStackWrapper` (a `ConfigWrapper<ItemBuilder>` living in core despite the `util.bukkit.particle` package name — same package name as bukkit-utils' particle classes, different module).
 - `database/BukkitDatabaseHolder` exists but is **not used inside the repo** — it's an SPI convenience for consumers.
 
-### 7.3 `database`
+### 7.4 `database`
 Async-on-top-of-sync design:
 - `Database<M extends DatabaseModel<?>>` (`Database.java:17`): **one shared `java.sql.Connection`**, no pooling, no reconnect; `open()/close()`, `update(sql, params)`, `returnUpdate(...)` (generated keys), `query(...)` (caller must close the `ResultSet`). All synchronous; errors are **logged, not rethrown** (there's a `TODO` about this at `:16`).
 - ORM-ish layer: `save(DatabaseStorable, table)` (`:125-141`) dispatches to delete (`isDeleted()`), update (`isInDatabase() && isDirty()`) or insert. SQL is built from the storable's `Map<column, value>` hooks (`DatabaseStorable.saveToDatabase/updateToDatabase(…, where)/deleteFromDatabase`); empty map ⇒ statement skipped.
@@ -279,20 +284,20 @@ Async-on-top-of-sync design:
 - `DAO<K,V>` (`dao/DAO.java`): async repository surface — `find(K)`, `update(V)`, `fetchAll()`, `updateAll(...)`, and `setupDatabase()` where **you** create the tables.
 - **Important gap**: the annotations `@Table`, `@Column`, `@Exclude`, `@Modifiers`, `DatabaseRegister`... are NOT consumed anywhere — nothing reads `getDeclaredFields` for DB purposes, no `CREATE TABLE` is generated, `getModifierCommand` is never called. Annotation→table generation is an unfinished extension point; DDL is manual, in `DAO#setupDatabase`.
 
-### 7.4 `config`
+### 7.5 `config`
 Reflection binding of static fields to YAML-like config files:
 - `@ConfigInfo(name, holderType, saveDefault=false)` on a class; `@Path("some.path", options={...})` on its **static** fields.
 - `ConfigHandlerRegistry.register(Class)` (`ConfigHandlerRegistry.java:24`): reads `@ConfigInfo` → looks up a `ConfigHolderFactory` by `holderType` in `ConfigHolderFactoryRegistry` (throws `NullPointerException("ConfigHolderFactory not found for ...")` if missing) → factory creates a `ConfigHolder` → `holder.getConfig(name)` → `ConfigHandler.init()` writes missing defaults from the field's current value, `loadFields()` pushes file values into the static fields (`field.set(null, ...)`), then the handler is stored. `reload()`/`save()`/bulk `reloadAll/initAll/saveAll/unregisterAll/removeAll(holder)`.
 - Platform-neutral `Configuration<H>` interface (`get/set/saveConfig/reloadConfig/isSet/getByType/getHandle`, overloads that receive the requesting `Path`); `ConfigHolder<H, C>`/`ConfigHolderFactory` are implemented per platform (Bukkit: core; Bungee: bungee). There is **no ServiceLoader/SPI** — factories must be explicitly `put(...)` into the registry.
 - Custom value types hook in via `bukkit-utils` `ConfigWrapper<T>` (unwrapped by core's `Config.java:242`) or by registering `ConfigurationSerializable` classes.
 
-### 7.5 `objects`
+### 7.6 `objects`
 Four tiny primitives: `Pair`/`Triple` (Lombok `@Data` tuples with `map(...)` transforms), abstract `Cache<K,V,T>` (map populated through `apply(T) → Pair<K,V>`; `get→Optional`, `getOrInsert`, `add/addAll`, `getAll`, `remove`, `has`), abstract `Registry<K,V>` (`get/put/has/remove/clear/getKeys/getValues` — base of the config/database registries). Note: `utils` is a `compileOnly` dep here.
 
-### 7.6 `utils`
+### 7.7 `utils`
 Pure static helpers, no runtime deps. Frequently used ones: `StringUtil` (`applyPlaceholders` with `{}`/`\\` defaults → `PlaceholderException`; `parseQuotedStrings` — the command-line tokenizer used by `CommandManager`, → `QuotedStringException` with `UNCLOSED_QUOTE`/`INVALID_ESCAPE`; `escapeString`, `pascalToCamel`, `getName(Enum)`, `fixName`), `CollectionUtil` (`breakLines` word-wrap, `join`, `listOf`, `deepClone`, `sort`), `MapUtils` (`mapOf`, `dotKeys`/`dotToMap` flatten/unflatten `a.b.c` keys, `sortByValues`, …), `NumberUtil` (nullable numeric getters, Roman numerals), `NumberFormatter` (compact format with suffixes, e.g. `1.5K`, plus inverse parse), `DateUtil` (`toDuration("1d2h")`, `fromDate`, `getDifference`), `TimeUnit` (millis constants), `RandomUtil`, `ReflectionUtil` (get/set field, invoke method with a Logger), `FileUtil`, `ArrayUtils`, `builder/MapBuilder` (fluent `putIf*` family), `ObjectUtil.clone`. Test: `QuotedStringsTests` covers the tokenizer.
 
-### 7.7 `bukkit-utils`
+### 7.8 `bukkit-utils`
 All deps `compileOnly` (Paper 1.20.6, Adventure/MiniMessage 4.18, adventure-platform 4.3.4):
 - `ConfigUtil` — null-safe map access (`get/map/mapOrDefault` with `@Contract`), the backbone of every `deserialize` in the project.
 - `MiniMessageUtil` — MiniMessage parsing with tag-resolver placeholders (`getMessage(msg, key, value, ...)`), keys normalized via `pascalToCamel`.
@@ -301,10 +306,10 @@ All deps `compileOnly` (Paper 1.20.6, Adventure/MiniMessage 4.18, adventure-plat
 - `collector/ComponentCollector` — a `Collector<Component,Component[],Component>` with `COMMA`/`NEW_LINE`/`EMPTY` separators; used by senders to join message parts.
 - Config-serializable wrappers (`@SerializableAs("WLib:...")`, registered by core at startup): `ConfigSound` (`play(Player/Location)`), `ConfigWrapper<T>` interface (`T unwrap()`), potion wrappers, particle classes: `ParticleSpawner` (full particle spec + `spawn/spawnExact/spawnRotating`), `BlockDataWrapper`, `DustOptionsWrapper`, `DustTransitionWrapper`.
 
-### 7.8 `bungee`
+### 7.9 `bungee`
 Standalone Bukkit-free plugin (descriptor is `bungee.yml`, not plugin.yml). Provides Bungee implementations of the neutral abstractions: `BungeeConfig` (implements `Configuration<net.md_5.bungee.config.Configuration>`, auto-colorizes strings via `ColorUtil` `&`→`§` + `<hex>`→`§x`, `fixNumber`), `BungeeConfigHolder(Factory)` (factory scans `ProxyServer` plugins when no explicit plugin given), `BungeeDatabaseHolder`, `BungeeCommandSender` (legacy `&` messages, `getId()` only for `ProxiedPlayer`), `PluginUtil.saveResource`, `ComponentCollector` (BaseComponent flavor). `onLoad` registers the two database models — nothing else; consumers wire the rest themselves (including config-factory registration). Shades gson + sqlite-jdbc into its jar.
 
-### 7.9 `versions/`
+### 7.10 `versions/`
 - `versions/adapter` (SPI, compiled against paper-api 1.20.6): `Adapter` (`checkIsOnRightVersion()` vs `getMinecraftVersions()`), `ItemAdapter` (item damage, custom data, PDC transfer, NBT), `AttributeAdapter` (attribute name↔`Attribute` mapping), `command/CommandMapAdapter` (reflection access to `CraftBukkitCommandMap.knownCommands`), `player/PlayerAdapter` (CraftBukkit conversation queue). All are static singletons `setInstance()/getInstance()`, set exactly once by core's `setupAdapters()` switch (§5). There is **no NMS package sniffing** — the version→adapter mapping is a hardcoded switch; version strings are duplicated between each `Adapter.getMinecraftVersions()` and the WLib switch.
 - Per-version modules compile against their own paper dev bundle (`v1_20_R4`→1.20.5-1.20.6, `v1_21_R1`→1.21-1.21.1, `v1_21_R3`→1.21.4, `v1_21_R5`→1.21.6-1.21.7, `v1_21_r7`→1.21.11 bundle) and are shaded into the core jar. Mapping used by the switch: 1.20.5-1.20.6 → `v1_20_R4`; 1.21-1.21.1 → `v1_21_R1`; 1.21.4 → `v1_21_R3`; 1.21.6-1.21.7 → `v1_21_R5`; 1.21.11 **and unknown versions** → `v1_21_r7`.
 - **Adding a new Minecraft version** = 4 steps: (1) create `versions/v*/` with `build.gradle.kts` + `BaseAdapter`/`ItemAdapter`/`AttributeAdapter`/`player.PlayerAdapter`/`command.CommandMapAdapter`; (2) `include 'versions:vx'` in `settings.gradle` (rename to lowercase via `findProject(...)?.name` if the folder is capitalized); (3) add `implementation(project(":versions:vx"))` to `core/build.gradle`; (4) add a `case` to `WLib.setupAdapters()`; (5) change the default block to use the new version, if it is more recent than the last known.

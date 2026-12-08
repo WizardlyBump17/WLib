@@ -13,7 +13,10 @@ include 'core'
 include 'utils'
 include 'database'
 include 'objects'
+
 include 'commands'
+include 'commands-extras'
+
 include 'config'
 include 'bungee'
 include 'bukkit-utils'
