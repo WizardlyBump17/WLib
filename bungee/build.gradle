@@ -18,6 +18,7 @@ dependencies {
             project(':database'),
             project(':objects'),
             project(':utils'),
+            project(':utils-extras'),
             'org.xerial:sqlite-jdbc:3.36.0.3',
     )
 }

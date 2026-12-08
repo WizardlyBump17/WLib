@@ -10,6 +10,7 @@ dependencies {
 
     implementation(
             project(':utils'),
+            project(':utils-extras'),
             project(':versions:adapter'),
 
             project(':database'),

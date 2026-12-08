@@ -10,7 +10,10 @@ pluginManagement {
 rootProject.name = 'WLib'
 
 include 'core'
+
 include 'utils'
+include 'utils-extras'
+
 include 'database'
 include 'objects'
 
