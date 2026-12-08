@@ -6,10 +6,10 @@ Guidance for AI agents working in this repository.
 
 **WLib** is a multi-module Java library + plugin for Minecraft servers. It ships two jars:
 
-| Artifact | Platform | Built from |
-|---|---|---|
-| `WLib-<version>.jar` | Spigot/Paper Bukkit plugin | `core` (shades every other Bukkit-safe module into it) |
-| `WLib-BungeeCord-<version>.jar` | BungeeCord plugin | `bungee` |
+| Artifact                        | Platform                   | Built from                                             |
+|---------------------------------|----------------------------|--------------------------------------------------------|
+| `WLib-<version>.jar`            | Spigot/Paper Bukkit plugin | `core` (shades every other Bukkit-safe module into it) |
+| `WLib-BungeeCord-<version>.jar` | BungeeCord plugin          | `bungee`                                               |
 
 Maven coordinates: `com.wizardlybump17.wlib:<module>`, version `1.6.8-ncs-2-1.20.6+` (root `build.gradle:12-13`; CI appends `-SNAPSHOT.<n>` when `WLIB_SNAPSHOT=true`). Java **21** toolchain (`build.gradle:37-41`). Third-party plugins consume WLib as a `provided`/`compileOnly` dependency and declare `softdepend: [WLib]` in their `plugin.yml`.
 
